@@ -5,6 +5,7 @@ using MHServerEmu.Core.Logging;
 using MHServerEmu.Core.Network;
 using MHServerEmu.Games;
 using MHServerEmu.PlayerManagement.Auth;
+using MHServerEmu.PlayerManagement.Bots;
 using MHServerEmu.PlayerManagement.Games;
 using MHServerEmu.PlayerManagement.Matchmaking;
 using MHServerEmu.PlayerManagement.Network;
@@ -35,6 +36,7 @@ namespace MHServerEmu.PlayerManagement
         internal MasterPartyManager PartyManager { get; }
         internal MasterGuildManager GuildManager { get; }
         internal RegionRequestQueueManager RegionRequestQueueManager { get; }
+        internal BotLoginManager BotLoginManager { get; }
 
         internal PlayerManagerEventScheduler EventScheduler { get; }
 
@@ -60,6 +62,7 @@ namespace MHServerEmu.PlayerManagement
             PartyManager = new(this);
             GuildManager = new(this);
             RegionRequestQueueManager = new(this);
+            BotLoginManager = new(this);
 
             EventScheduler = new();
         }
@@ -84,6 +87,7 @@ namespace MHServerEmu.PlayerManagement
 
                 SessionManager.Update();
                 LoginQueueManager.Update();
+                BotLoginManager.Update();
                 ClientManager.Update();
                 CommunityRegistry.Update();
 
@@ -99,6 +103,7 @@ namespace MHServerEmu.PlayerManagement
 
             // Shutting down the frontend will disconnect all clients, here we just wait for everything to be cleaned up and saved
             ClientManager.AllowNewClients = false;
+            BotLoginManager.DisconnectAll();
             while (ClientManager.PlayerCount > 0)
             {
                 _serviceMailbox.ProcessMessages();

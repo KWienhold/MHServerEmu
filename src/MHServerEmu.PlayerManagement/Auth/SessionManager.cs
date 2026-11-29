@@ -207,6 +207,29 @@ namespace MHServerEmu.PlayerManagement.Auth
         }
 
         /// <summary>
+        /// Creates an active <see cref="ClientSession"/> for an in-process bot client, skipping the token handshake a remote client goes through.
+        /// </summary>
+        internal bool AssignBotSession(IFrontendClient client, DBAccount account)
+        {
+            ulong sessionId = _idGenerator.Generate();
+            string platformTicket = _platformTicketManager.GenerateToken(sessionId);
+            ClientSession session = new(sessionId, account, platformTicket, ClientDownloader.None, "en_us");
+
+            if (!Verify.IsTrue(_activeSessions.TryAdd(session.Id, client), $"Session {session} is already in use"))
+                return false;
+
+            if (!Verify.IsTrue(client.AssignSession(session), $"Failed to assign {session} to bot client [{client}]"))
+            {
+                _activeSessions.Remove(session.Id);
+                _platformTicketManager.RemoveToken(platformTicket);
+                return false;
+            }
+
+            Logger.Info($"Created bot session for client [{client}]");
+            return true;
+        }
+
+        /// <summary>
         /// Verifies credentials for MTX store authentication.
         /// </summary>
         public VerifyPlatformTicketResult VerifyPlatformTicket(string email, string ticket, out ulong playerDbId)

@@ -8,6 +8,7 @@ using MHServerEmu.Core.Metrics;
 using MHServerEmu.Core.Network;
 using MHServerEmu.Core.System.Random;
 using MHServerEmu.Core.System.Time;
+using MHServerEmu.Games.Bots;
 using MHServerEmu.Games.Common;
 using MHServerEmu.Games.Entities;
 using MHServerEmu.Games.Entities.Avatars;
@@ -109,6 +110,7 @@ namespace MHServerEmu.Games
         public ChatManager ChatManager { get; }
         public PartyManager PartyManager { get; }
         public GuildManager GuildManager { get; }
+        public BotManager BotManager { get; }
         public LiveTuningData LiveTuningData { get => LiveTuningData.Current; }
         public List<PrototypeId> EventDailyGifts { get => LiveTuningData.EventDailyGifts; }
 
@@ -167,6 +169,7 @@ namespace MHServerEmu.Games
             ChatManager = new(this);
             PartyManager = new(this);
             GuildManager = new(this);
+            BotManager = new(this);
             Random = new();
 
             Initialize();
@@ -359,6 +362,8 @@ namespace MHServerEmu.Games
             ServiceMailbox.ProcessMessages();
 
             GameEventScheduler.TriggerEvents(_currentGameTime);
+
+            BotManager.Update();
 
             EntityManager.LocomoteEntities();
 

@@ -83,6 +83,14 @@ namespace MHServerEmu.PlayerManagement.Players
         }
 
         /// <summary>
+        /// Lets an in-process bot client skip the login queue.
+        /// </summary>
+        internal void AddPendingBotClient(IFrontendClient client)
+        {
+            _pendingClients[client] = Clock.UnixTime;
+        }
+
+        /// <summary>
         /// Disconnects clients that have successfully passed the login queue, but are not responding.
         /// </summary>
         private void TimeOutPendingClients()

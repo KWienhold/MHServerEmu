@@ -1,0 +1,76 @@
+{
+  "_comment": "Bot chat lines. Placeholders: {player} = the player spoken to, {name} = the bot's name, {hero} = the bot's hero, {level} = the bot's level. Each category picks a random line.",
+
+  "Keywords": {
+    "Greeting": [ "hi", "hello", "hey", "yo", "sup", "hiya", "howdy", "greetings", "morning", "evening" ],
+    "Thanks": [ "thanks", "thank you", "thx", "ty", "cheers", "appreciate" ],
+    "Bye": [ "bye", "cya", "see ya", "later", "gn", "good night", "gtg" ],
+    "Praise": [ "nice", "gg", "good job", "well done", "awesome", "great", "wp" ]
+  },
+
+  "Commands": {
+    "Stay": [ "stay", "wait", "hold", "hold position", "stay here", "wait here" ],
+    "Follow": [ "follow", "follow me", "with me", "lets go", "let s go", "move on" ],
+    "Come": [ "come", "come here", "to me", "regroup", "get over here" ],
+    "Aggressive": [ "aggressive", "attack", "go all out", "kill everything", "engage" ],
+    "Passive": [ "passive", "defensive", "defend", "stay close", "careful" ],
+    "Ultimate": [ "ult", "ultimate", "use ult", "ult now", "use your ultimate" ]
+  },
+
+  "CommandAck": {
+    "Stay": [ "Holding here.", "Waiting here.", "Got it, staying.", "I'll hold this spot." ],
+    "Follow": [ "Right behind you.", "Following!", "Lead the way.", "On you, {player}." ],
+    "Come": [ "On my way!", "Coming!", "Be right there." ],
+    "Aggressive": [ "Going all out!", "Weapons free!", "Let's hit them hard." ],
+    "Passive": [ "Staying close.", "I'll cover you.", "Defensive, got it." ],
+    "Ultimate": [ "Ult ready, waiting for a target!", "Charging it up!", "Here comes the big one!" ]
+  },
+
+  "ReplyGreeting": [ "Hey {player}!", "Hi {player} o/", "yo", "Hey there!", "o/", "Hi! Good to see you.", "Heya {player}." ],
+  "ReplyThanks": [ "np!", "Anytime.", "No problem.", "Sure thing!", "You got it." ],
+  "ReplyBye": [ "See you, {player}!", "cya o/", "Take care!", "Bye!", "Later!" ],
+  "ReplyPraise": [ "Thanks!", "gg", "We make a good team.", "Aw, thanks {player}.", "Team effort!" ],
+  "ReplyQuestion": [ "Sure!", "Yep.", "Give me a sec.", "Hmm, not sure.", "Good question.", "Maybe? I'd say yes.", "Ask me again after this fight.", "I think so?" ],
+  "ReplyGeneric": [ "lol", "true", "fair enough", "haha", "yeah", "same", "right?", "agreed", "heh" ],
+  "ReplyTell": [ "Hey! Just hanging out here.", "Hi {player}, what's up?", "Sorry, a bit busy right now.", "Can't group right now, but thanks!", "Hey, nice to hear from you." ],
+
+  "GreetPlayer": [ "Hey {player}!", "o/ {player}", "Oh hi {player}.", "Welcome back, {player}!", "{player}! Long time no see." ],
+
+  "TownIdle": [
+    "Anyone up for Holo-Sim?",
+    "LF2M X-Defense",
+    "Need one more for Midtown Patrol.",
+    "Finally got my {hero} to {level}.",
+    "Is it just me or are the crafters slow today?",
+    "Who else is grinding Cosmic Trials tonight?",
+    "Doom's Danger Room again? Sure, why not.",
+    "My bags are full of stuff I'll never use.",
+    "Brb, getting coffee.",
+    "This tower has the best view in the city.",
+    "Anyone know where the vendor for uru went?",
+    "Still looking for that one unique...",
+    "Running Daily Bugle in a bit, join if you want.",
+    "Splinters are burning a hole in my pocket.",
+    "Leveling another alt. Send help."
+  ],
+
+  "Conversations": [
+    [ "Anyone running X-Defense?", "Maybe after I sort my stash." ],
+    [ "What's everyone playing tonight?", "Probably {hero} again, can't stop." ],
+    [ "Did you see that last patch?", "Yeah, my build is ruined. Again." ],
+    [ "Got any spare splinters?", "Ha, nope. Spent them all on chests." ],
+    [ "Whose team-up is that?", "Mine! Isn't it great?" ],
+    [ "Cute pet!", "Thanks, it follows me everywhere." ],
+    [ "Want to group up later?", "Sure, ping me." ],
+    [ "Holo-Sim or Midtown?", "Midtown. Always Midtown." ],
+    [ "How long have you been playing?", "Too long. Way too long." ],
+    [ "Anyone else's bag full again?", "Every five minutes, I swear." ]
+  ],
+
+  "PartyJoin": [ "{name} reporting in!", "Ready when you are.", "Let's go!", "Here! Lead the way, {player}.", "{hero}, at your service." ],
+  "PartyBoss": [ "Big one!", "Boss incoming!", "Focus the boss!", "That one looks tough.", "Here we go!" ],
+  "PartyRetreat": [ "Falling back!", "Need a breather!", "Low health, backing off!", "Covering behind you!" ],
+  "PartyDeath": [ "Ouch.", "I'm down! Back in a sec.", "That hurt.", "Well, that went great.", "Respawning..." ],
+  "PartyLevelUp": [ "Ding! Level {level}.", "Level {level}, nice.", "Getting stronger! {level} now.", "Level up!" ],
+  "PartyKillStreak": [ "On a roll!", "They just keep coming.", "Is that all they've got?", "Too easy." ]
+}

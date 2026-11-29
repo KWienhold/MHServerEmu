@@ -120,7 +120,9 @@ namespace MHServerEmu.Games.Entities.Avatars
         public bool IsUsingGamepadInput { get; set; } = false;
         public PrototypeId CurrentTransformMode { get; private set; } = PrototypeId.Invalid;
 
-        public override bool IsMovementAuthoritative => false;
+        // Avatars are moved by their client, except for bot avatars, which have no client and are moved by the server like agents.
+        public override bool IsMovementAuthoritative => IsBotControlled;
+        public bool IsBotControlled { get; set; }
         public override bool CanBeRepulsed => false;
         public override bool CanRepulseOthers => false;
 
@@ -4292,6 +4294,10 @@ namespace MHServerEmu.Games.Entities.Avatars
 
         public override long AwardXP(long amount, long minAmount, bool showXPAwardedText)
         {
+            // Bot avatars do not earn experience, their level follows their leader's level
+            if (IsBotControlled)
+                return 0;
+
             Player player = GetOwnerOfType<Player>();
             if (!Verify.IsNotNull(player)) return 0;
 

@@ -4,6 +4,7 @@ using MHServerEmu.Core.Logging;
 using MHServerEmu.Core.Memory;
 using MHServerEmu.Core.Network;
 using MHServerEmu.Core.System.Time;
+using MHServerEmu.Games.Bots;
 using MHServerEmu.Games.Entities;
 using MHServerEmu.Games.Regions;
 
@@ -210,6 +211,10 @@ namespace MHServerEmu.Games.Network
             if (playerConnection.Initialize() == false)
                 return null;
 
+            // Bot players have no remote client, they are driven by the game's BotManager instead.
+            if (frontendClient is BotFrontendClient botClient)
+                _game.BotManager.OnBotConnectionInitialized(playerConnection, botClient);
+
             // Notify the player manager. The player will be put into a region when we receive transfer params.
             _game.GameManager.OnClientAdded(_game, frontendClient);
 
@@ -219,6 +224,8 @@ namespace MHServerEmu.Games.Network
 
         protected override void OnNetClientDisconnected(PlayerConnection playerConnection)
         {
+            _game.BotManager.OnConnectionRemoved(playerConnection);
+
             ulong dbId = playerConnection.PlayerDbId;
             Verify.IsTrue(_playerDbIds.Remove(dbId), $"Account id 0x{dbId:X} not found");
         }

@@ -1,6 +1,7 @@
 ﻿using Gazillion;
 using MHServerEmu.Core.Logging;
 using MHServerEmu.Core.Network;
+using MHServerEmu.Games.Bots;
 using MHServerEmu.PlayerManagement.Auth;
 using MHServerEmu.PlayerManagement.Social;
 
@@ -18,6 +19,8 @@ namespace MHServerEmu.PlayerManagement.Players
         private readonly PlayerManagerService _playerManager;
 
         public int PlayerCount { get => _players.Count; }
+
+        internal IEnumerable<PlayerHandle> Players { get => _players.Values; }
 
         public bool AllowNewClients { get; set; } = true;
 
@@ -43,7 +46,23 @@ namespace MHServerEmu.PlayerManagement.Players
                 if (player.IsConnected)
                 {
                     if (player.HasTransferParams == false)
-                        player.BeginRegionTransferToStartTarget();
+                    {
+                        if (player.Client is BotFrontendClient botClient && botClient.HasLeader)
+                        {
+                            // Bots go straight to their leader. Give up if the leader cannot be reached.
+                            player.BeginRegionTransferToPlayer(0, botClient.LeaderDbId);
+                            if (player.HasTransferParams == false)
+                            {
+                                Logger.Warn($"ProcessIdlePlayers(): Bot [{player}] failed to reach its leader, disconnecting");
+                                botClient.Disconnect();
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            player.BeginRegionTransferToStartTarget();
+                        }
+                    }
 
                     player.TryJoinGame();
                 }

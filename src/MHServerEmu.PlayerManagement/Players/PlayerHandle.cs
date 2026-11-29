@@ -91,6 +91,10 @@ namespace MHServerEmu.PlayerManagement.Players
             Client = client;
             State = PlayerHandleState.Created;
 
+            // Bots never go through the tutorial, but they need to be able to join their leader's party.
+            if (client is MHServerEmu.Games.Bots.BotFrontendClient)
+                HasVisitedTown = true;
+
 #if GAME_VERSION_1_52 || GAME_VERSION_1_53
             DifficultyTierPreference = GameDatabase.GlobalsPrototype.DifficultyTierDefault;
 #endif

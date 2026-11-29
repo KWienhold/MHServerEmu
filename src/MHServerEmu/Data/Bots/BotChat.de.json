@@ -1,0 +1,76 @@
+{
+  "_comment": "Chat-Zeilen der Bots. Platzhalter: {player} = der angesprochene Spieler, {name} = Name des Bots, {hero} = Held des Bots, {level} = Stufe des Bots. Je Kategorie wird eine zufaellige Zeile gewaehlt.",
+
+  "Keywords": {
+    "Greeting": [ "hi", "hallo", "hey", "servus", "moin", "yo", "gruess", "grüß", "tach", "huhu", "hello" ],
+    "Thanks": [ "danke", "dank", "thx", "ty", "merci", "thanks" ],
+    "Bye": [ "tschüss", "tschuess", "ciao", "bye", "bis später", "bis dann", "gute nacht", "baba", "cya" ],
+    "Praise": [ "gut gemacht", "super", "stark", "nice", "gg", "toll", "klasse", "geil", "wp" ]
+  },
+
+  "Commands": {
+    "Stay": [ "bleib", "bleibt", "warte", "wartet", "halten", "stopp", "hier bleiben", "stay", "wait" ],
+    "Follow": [ "folge", "folgt", "folgen", "mir nach", "weiter", "los geht s", "follow" ],
+    "Come": [ "komm", "kommt", "her", "zu mir", "sammeln", "come" ],
+    "Aggressive": [ "aggressiv", "angriff", "angreifen", "drauf", "attack" ],
+    "Passive": [ "passiv", "defensiv", "verteidigen", "vorsicht", "bleib nah", "passive" ],
+    "Ultimate": [ "ulti", "ult", "ultimate", "jetzt ulti", "ult jetzt" ]
+  },
+
+  "CommandAck": {
+    "Stay": [ "Ich halte die Stellung.", "Warte hier.", "Alles klar, bleibe hier.", "Ich halte den Platz." ],
+    "Follow": [ "Direkt hinter dir.", "Folge dir!", "Geh voraus.", "Bin bei dir, {player}." ],
+    "Come": [ "Bin unterwegs!", "Komme!", "Gleich da." ],
+    "Aggressive": [ "Volle Kraft!", "Feuer frei!", "Die kriegen jetzt was ab." ],
+    "Passive": [ "Bleibe nah.", "Ich geb dir Deckung.", "Defensiv, verstanden." ],
+    "Ultimate": [ "Ulti bereit, warte auf ein Ziel!", "Lade auf!", "Jetzt kommt der große Knall!" ]
+  },
+
+  "ReplyGreeting": [ "Hey {player}!", "Hi {player} o/", "Servus!", "Moin!", "Hallo! Schön dich zu sehen.", "o/", "Na, {player}?" ],
+  "ReplyThanks": [ "Gern!", "Kein Ding.", "Immer doch.", "Klar!", "Passt schon." ],
+  "ReplyBye": [ "Bis dann, {player}!", "Ciao o/", "Mach's gut!", "Tschüss!", "Bis später!" ],
+  "ReplyPraise": [ "Danke!", "gg", "Wir sind ein gutes Team.", "Oh, danke {player}.", "Teamarbeit!" ],
+  "ReplyQuestion": [ "Klar!", "Jep.", "Gib mir eine Sekunde.", "Hm, keine Ahnung.", "Gute Frage.", "Vielleicht? Ich glaub schon.", "Frag mich nach dem Kampf nochmal.", "Ich denke ja?" ],
+  "ReplyGeneric": [ "lol", "stimmt", "fair", "haha", "jo", "ja eh", "oder?", "genau", "hehe" ],
+  "ReplyTell": [ "Hey! Häng hier nur ab.", "Hi {player}, was gibt's?", "Sorry, grad etwas beschäftigt.", "Kann grad nicht in die Gruppe, aber danke!", "Hey, schön von dir zu hören." ],
+
+  "GreetPlayer": [ "Hey {player}!", "o/ {player}", "Oh, hi {player}.", "Willkommen zurück, {player}!", "{player}! Lange nicht gesehen." ],
+
+  "TownIdle": [
+    "Hat wer Lust auf Holo-Sim?",
+    "Suche 2 für X-Defense",
+    "Brauche noch einen für Midtown Patrol.",
+    "Endlich hab ich {hero} auf {level}.",
+    "Bin ich das oder brauchen die Handwerker heute ewig?",
+    "Wer grindet heute Abend noch Cosmic Trials?",
+    "Schon wieder Danger Room? Na gut.",
+    "Meine Taschen sind voll mit Zeug, das ich nie brauche.",
+    "Bin kurz weg, Kaffee holen.",
+    "Der Tower hat echt die beste Aussicht der Stadt.",
+    "Weiß wer, wo der Uru-Händler hin ist?",
+    "Suche immer noch dieses eine Unique...",
+    "Mach gleich Daily Bugle, kommt mit, wenn ihr wollt.",
+    "Die Splitter brennen mir ein Loch in die Tasche.",
+    "Levle schon wieder einen Zweitcharakter. Hilfe."
+  ],
+
+  "Conversations": [
+    [ "Macht wer X-Defense?", "Vielleicht, wenn ich mein Lager sortiert hab." ],
+    [ "Was spielt ihr heute Abend?", "Wahrscheinlich wieder {hero}, komm nicht los." ],
+    [ "Habt ihr den letzten Patch gesehen?", "Ja, mein Build ist hin. Schon wieder." ],
+    [ "Hast du Splitter übrig?", "Haha, nein. Alles für Truhen ausgegeben." ],
+    [ "Wem gehört der Team-Up da?", "Mir! Cool, oder?" ],
+    [ "Süßes Haustier!", "Danke, folgt mir überall hin." ],
+    [ "Wollen wir später zusammen spielen?", "Klar, sag Bescheid." ],
+    [ "Holo-Sim oder Midtown?", "Midtown. Immer Midtown." ],
+    [ "Wie lange spielst du schon?", "Zu lange. Viel zu lange." ],
+    [ "Ist bei euch auch schon wieder die Tasche voll?", "Alle fünf Minuten, ich schwör." ]
+  ],
+
+  "PartyJoin": [ "{name} meldet sich!", "Bereit, wenn du's bist.", "Los geht's!", "Da! Geh voraus, {player}.", "{hero} zu Diensten." ],
+  "PartyBoss": [ "Großer Brocken!", "Boss kommt!", "Alle auf den Boss!", "Der sieht zäh aus.", "Jetzt geht's los!" ],
+  "PartyRetreat": [ "Zieh mich zurück!", "Brauch kurz Luft!", "Wenig Leben, geh zurück!", "Bin hinter dir!" ],
+  "PartyDeath": [ "Autsch.", "Bin down! Gleich wieder da.", "Das tat weh.", "Na, das lief ja super.", "Komme gleich wieder..." ],
+  "PartyLevelUp": [ "Ding! Stufe {level}.", "Stufe {level}, sehr gut.", "Werde stärker! Jetzt {level}.", "Stufenaufstieg!" ],
+  "PartyKillStreak": [ "Läuft!", "Die hören gar nicht auf.", "Ist das alles?", "Zu einfach." ]
+}
