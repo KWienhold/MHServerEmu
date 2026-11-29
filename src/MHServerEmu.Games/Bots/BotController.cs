@@ -1916,6 +1916,8 @@ namespace MHServerEmu.Games.Bots
                 if (currentTarget.IsDead)
                 {
                     _kills++;
+                    if (currentTarget.GetRankPrototype()?.IsRankBossOrMiniBoss == true)
+                        Logger.Info($"FindTarget(): Bot [{this}] defeated {currentTarget.PrototypeName} ({currentTarget.GetRankPrototype().Rank}) in {currentTarget.Region?.PrototypeName}");
                     OnKill();
                 }
             }
