@@ -96,6 +96,7 @@ namespace MHServerEmu.Games.Bots
         private readonly Dictionary<ulong, TimeSpan> _ignoredTargets = new();
         private TimeSpan _targetProgressTime;
         private bool _targetReachableOnFoot;
+        private bool _followingForSight;
         private long _targetHealth;
         private float _targetDistance;
         private static readonly TimeSpan BossGiveUpTime = TimeSpan.FromSeconds(20);
@@ -735,16 +736,21 @@ namespace MHServerEmu.Games.Bots
             if (avatar.IsExecutingPower)
                 return;
 
-            Power power = ChoosePower(avatar, target, primaryPower);
+            // Powers do not go through walls: without a line of sight only self and area-around-the-bot powers make sense
+            bool lineOfSight = avatar.LineOfSightTo(target);
+            Power power = ChoosePower(avatar, target, primaryPower, lineOfSight);
 
-            // Approach the target until it is in range of the basic power
+            // Approach the target until it is in range of the basic power and in sight (around corners, the path leads there)
             if (power == null)
             {
-                if (primaryPower.IsInRange(target, RangeCheckType.Activation) == false && (_followedEntityId != target.Id || IsLocomotorIdle(avatar)))
+                bool inRange = primaryPower.IsInRange(target, RangeCheckType.Activation);
+                if ((inRange == false || lineOfSight == false) && (_followedEntityId != target.Id || IsLocomotorIdle(avatar) || _followingForSight != (lineOfSight == false)))
                 {
-                    float range = MathF.Max(primaryPower.GetRange() * 0.8f, 30f);
+                    // Out of sight: walk right up to it, the path goes around the obstacle
+                    float range = lineOfSight ? MathF.Max(primaryPower.GetRange() * 0.8f, 30f) : 40f;
                     avatar.Locomotor?.FollowEntity(target.Id, range);
                     _followedEntityId = target.Id;
+                    _followingForSight = lineOfSight == false;
                 }
 
                 return;
@@ -800,7 +806,7 @@ namespace MHServerEmu.Games.Bots
         /// <summary>
         /// Picks the best power on the bot's action bar that can be used on the target right now, or null if none is in range.
         /// </summary>
-        private Power ChoosePower(Avatar avatar, Agent target, Power primaryPower)
+        private Power ChoosePower(Avatar avatar, Agent target, Power primaryPower, bool lineOfSight)
         {
             Vector3 targetPosition = target.RegionLocation.Position;
             float targetDistance = Vector3.Distance2D(avatar.RegionLocation.Position, targetPosition);
@@ -815,6 +821,9 @@ namespace MHServerEmu.Games.Bots
             {
                 Power power = GetPowerForSlot(avatar, slot);
                 if (power == null || IsUsableByBot(power) == false)
+                    continue;
+
+                if (lineOfSight == false && power.GetTargetingShape() != TargetingShapeType.Self && power.IsOwnerCenteredAOE() == false)
                     continue;
 
                 float score = ScorePower(power, targetDistance, primaryRange, nearbyEnemies, isBossTarget);
