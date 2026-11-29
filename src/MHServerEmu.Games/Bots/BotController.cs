@@ -10,6 +10,7 @@ using MHServerEmu.Games.Entities.Avatars;
 using MHServerEmu.Games.Entities.Locomotion;
 using MHServerEmu.Games.GameData;
 using MHServerEmu.Games.GameData.Prototypes;
+using MHServerEmu.Games.Navi;
 using MHServerEmu.Games.Network;
 using MHServerEmu.Games.Powers;
 using MHServerEmu.Games.Properties;
@@ -94,9 +95,10 @@ namespace MHServerEmu.Games.Bots
         private static readonly TimeSpan IgnoredTargetDuration = TimeSpan.FromSeconds(20);
         private readonly Dictionary<ulong, TimeSpan> _ignoredTargets = new();
         private TimeSpan _targetProgressTime;
+        private long _targetHealth;
+        private float _targetDistance;
+        private static readonly TimeSpan BossGiveUpTime = TimeSpan.FromSeconds(20);
 
-        private static readonly TimeSpan RoamInterval = TimeSpan.FromSeconds(12);
-        private TimeSpan _nextRoamTime;
 
         private ulong _targetId;
         private ulong _followedEntityId;
@@ -658,20 +660,31 @@ namespace MHServerEmu.Games.Bots
             {
                 _targetId = target.Id;
                 _targetProgressTime = now;
+                _targetHealth = (long)target.Properties[PropertyEnum.Health];
+                _targetDistance = Vector3.Distance2D(avatar.RegionLocation.Position, target.RegionLocation.Position);
 
                 if (target.GetRankPrototype()?.IsRankBossOrMiniBoss == true)
                     Chat.OnEvent(BotChatEvent.PartyBoss);
             }
 
-            // Keep holding beams and charged shots until it is time to let go
-            if (UpdateHeldPower(avatar, target, now))
+            // Progress means the target loses health or the bot gets closer to it. Using powers alone does not count:
+            // some targets (spawners, immune or unreachable enemies) never lose health.
+            long targetHealth = (long)target.Properties[PropertyEnum.Health];
+            float targetDistance = Vector3.Distance2D(avatar.RegionLocation.Position, target.RegionLocation.Position);
+            if (targetHealth < _targetHealth || targetDistance < _targetDistance - 50f)
             {
                 _targetProgressTime = now;
-                return;
+                _targetDistance = targetDistance;
             }
+            _targetHealth = targetHealth;
 
-            // Give up on targets we cannot hit (e.g. unreachable or immune), try them again later
-            if (now - _targetProgressTime > TargetGiveUpTime)
+            // Keep holding beams and charged shots until it is time to let go
+            if (UpdateHeldPower(avatar, target, now))
+                return;
+
+            // Give up on targets we cannot hurt or reach, try them again later (bosses get longer, they can be immune for a while)
+            TimeSpan giveUpTime = target.GetRankPrototype()?.IsRankBossOrMiniBoss == true ? BossGiveUpTime : TargetGiveUpTime;
+            if (now - _targetProgressTime > giveUpTime)
             {
                 _ignoredTargets[target.Id] = now + IgnoredTargetDuration;
                 _targetId = Entity.InvalidId;
@@ -724,7 +737,6 @@ namespace MHServerEmu.Games.Bots
             if (result == PowerUseResult.Success)
             {
                 _powersUsed++;
-                _targetProgressTime = now;
 
                 string powerName = power.PrototypeDataRef.GetNameFormatted();
                 if (_powerUseCounts.ContainsKey(powerName) == false && LoggedPowers.TryAdd(power.PrototypeDataRef, true))
@@ -1140,36 +1152,249 @@ namespace MHServerEmu.Games.Bots
             return healthMax > 0 ? (float)(long)avatar.Properties[PropertyEnum.Health] / healthMax : 1f;
         }
 
+        #region Exploring
+
+        private const float DistantEnemySearchRadius = 6000f;
+        private const float RoamProgressDistance = 60f;
+        private static readonly TimeSpan RoamStuckTime = TimeSpan.FromSeconds(2.5);
+        private const int MaxCellCandidates = 6;
+
+        private readonly GeneratedPath _probePath = new();
+        private int _roamFailures;
+        private Vector3 _roamFailurePosition;
+        private const int MaxRoamFailures = 4;
+        private readonly HashSet<uint> _visitedCells = new();
+        private readonly HashSet<uint> _unreachableCells = new();
+        private ulong _roamRegionId;
+        private Vector3 _roamGoal;
+        private uint _roamGoalCellId;
+        private Vector3 _roamProgressPosition;
+        private TimeSpan _roamProgressTime;
+
         /// <summary>
-        /// Walks to a random nearby spot. Exploring also makes the region spawn more enemies around the bot.
+        /// Explores the region when no enemy is close: walks towards enemies further away, otherwise cell by cell through
+        /// parts of the region the bot has not been to yet. Exploring also makes the region spawn enemies around the bot.
+        /// Only goals the navigation mesh has a complete path to are used, and the bot picks a new goal when it gets stuck.
         /// </summary>
         private void Roam(Avatar avatar, TimeSpan now)
         {
             Locomotor locomotor = avatar.Locomotor;
-            if (locomotor == null)
+            Region region = avatar.Region;
+            if (locomotor == null || region == null)
                 return;
 
             if (_followedEntityId != Entity.InvalidId)
                 StopMoving(avatar);
 
-            if (locomotor.IsEnabled && now < _nextRoamTime)
+            // Start over in a new region
+            if (_roamRegionId != region.Id)
+            {
+                _roamRegionId = region.Id;
+                _visitedCells.Clear();
+                _unreachableCells.Clear();
+                _roamGoal = Vector3.Zero;
+            }
+
+            Vector3 position = avatar.RegionLocation.Position;
+            Cell currentCell = avatar.Cell;
+            if (currentCell != null)
+                _visitedCells.Add(currentCell.Id);
+
+            float goalDistance = _roamGoal != Vector3.Zero ? Vector3.Distance2D(position, _roamGoal) : 0f;
+
+            // On the way: keep going while making progress
+            if (_roamGoal != Vector3.Zero && locomotor.IsEnabled && goalDistance > 120f)
+            {
+                if (Vector3.Distance2D(position, _roamProgressPosition) > RoamProgressDistance)
+                {
+                    _roamProgressPosition = position;
+                    _roamProgressTime = now;
+                    _roamFailures = 0;
+                    return;
+                }
+
+                if (now - _roamProgressTime < RoamStuckTime)
+                    return;
+
+                OnRoamBlocked(avatar, "no progress");
+            }
+            else if (_roamGoal != Vector3.Zero && goalDistance > 120f && locomotor.HasPath && locomotor.IsPathComplete() == false)
+            {
+                // The locomotor gave up before the goal: something not on the navigation mesh is in the way (a car, a crowd, a door)
+                OnRoamBlocked(avatar, "locomotor gave up");
+            }
+            else if (_roamGoal != Vector3.Zero)
+            {
+                _roamFailures = 0;
+            }
+
+            _roamGoal = Vector3.Zero;
+            _roamGoalCellId = 0;
+
+            // After getting blocked, first step aside in some other direction
+            bool found = _roamFailures > 0
+                ? TryRoamToRandomSpot(avatar) || TryRoamToDistantEnemy(avatar) || TryRoamToNextCell(avatar, region)
+                : TryRoamToDistantEnemy(avatar) || TryRoamToNextCell(avatar, region) || TryRoamToRandomSpot(avatar);
+
+            if (found)
+            {
+                _roamProgressPosition = position;
+                _roamProgressTime = now;
+            }
+        }
+
+        /// <summary>
+        /// Gives up on the current goal. After several failures in a row at the same spot the bot is nudged past the obstacle.
+        /// </summary>
+        private void OnRoamBlocked(Avatar avatar, string reason)
+        {
+            Vector3 position = avatar.RegionLocation.Position;
+            Logger.Trace($"OnRoamBlocked(): Bot [{this}] is blocked on the way to {_roamGoal.ToStringNames()} ({reason})");
+
+            if (_roamGoalCellId != 0)
+                _unreachableCells.Add(_roamGoalCellId);
+
+            if (avatar.Locomotor.IsEnabled)
+                avatar.Locomotor.Stop();
+
+            if (_roamFailures == 0 || Vector3.Distance2D(position, _roamFailurePosition) > 80f)
+            {
+                _roamFailures = 1;
+                _roamFailurePosition = position;
+                return;
+            }
+
+            _roamFailures++;
+            if (_roamFailures < MaxRoamFailures)
                 return;
 
+            // Last resort: a short hop towards the goal, onto the navigation mesh
+            Vector3 direction = Vector3.SafeNormalize2D(_roamGoal - position);
+            for (float hop = 250f; hop >= 100f; hop -= 50f)
+            {
+                Vector3 hopPosition = RegionLocation.ProjectToFloor(avatar.Region, position + direction * hop);
+                if (Avatar.AdjustStartPositionIfNeeded(avatar.Region, ref hopPosition) == false)
+                    continue;
+
+                ChangePositionResult result = avatar.ChangeRegionPosition(hopPosition, null, ChangePositionFlags.Teleport);
+                if (result == ChangePositionResult.PositionChanged || result == ChangePositionResult.Teleport)
+                {
+                    Logger.Trace($"OnRoamBlocked(): Bot [{this}] hopped {hop:0} units past an obstacle");
+                    break;
+                }
+            }
+
+            _roamFailures = 0;
+        }
+
+        /// <summary>
+        /// Starts walking to the goal if the navigation mesh has a complete path there.
+        /// </summary>
+        private bool TryRoamTo(Avatar avatar, Vector3 goal, uint goalCellId)
+        {
+            Locomotor locomotor = avatar.Locomotor;
+            if (locomotor.GeneratePath(_probePath, goal, PathGenerationFlags.Default) != NaviPathResult.Success)
+                return false;
+
+            LocomotionOptions options = new();
+            if (locomotor.PathTo(goal, ref options) == false)
+                return false;
+
+            _roamGoal = goal;
+            _roamGoalCellId = goalCellId;
+            return true;
+        }
+
+        private bool TryRoamToDistantEnemy(Avatar avatar)
+        {
+            Region region = avatar.Region;
+            Vector3 position = avatar.RegionLocation.Position;
+
+            // The closest few enemies further away, nearest first
+            List<(float Distance, Agent Agent)> enemies = new();
+            foreach (WorldEntity worldEntity in region.IterateEntitiesInVolume(new Sphere(position, DistantEnemySearchRadius), new()))
+            {
+                if (worldEntity is Agent agent && IsValidTarget(avatar, position, float.MaxValue, agent))
+                    enemies.Add((Vector3.Distance2D(position, agent.RegionLocation.Position), agent));
+            }
+
+            foreach (var enemy in enemies.OrderBy(enemy => enemy.Distance).Take(4))
+            {
+                if (TryRoamTo(avatar, enemy.Agent.RegionLocation.Position, 0))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool TryRoamToNextCell(Avatar avatar, Region region)
+        {
+            Vector3 position = avatar.RegionLocation.Position;
+
+            List<(float Distance, Cell Cell)> cells = new();
+            foreach (Cell cell in region.Cells)
+            {
+                if (_visitedCells.Contains(cell.Id) || _unreachableCells.Contains(cell.Id))
+                    continue;
+
+                cells.Add((Vector3.Distance2D(position, cell.RegionBounds.Center), cell));
+            }
+
+            // Everything explored: go around again
+            if (cells.Count == 0)
+            {
+                if (_visitedCells.Count > 1)
+                {
+                    Logger.Trace($"Roam(): Bot [{this}] explored all of {region.PrototypeName}, starting over");
+                    _visitedCells.Clear();
+                }
+
+                return false;
+            }
+
+            foreach (var entry in cells.OrderBy(entry => entry.Distance).Take(MaxCellCandidates))
+            {
+                Cell cell = entry.Cell;
+
+                // The cell's center may be inside a wall, so try a few points around it as well
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    Vector3 point = cell.RegionBounds.Center;
+                    if (attempt > 0)
+                    {
+                        float angle = _game.Random.NextFloat() * MathF.PI * 2f;
+                        float distance = 150f + _game.Random.NextFloat() * 350f;
+                        point = new(point.X + MathF.Cos(angle) * distance, point.Y + MathF.Sin(angle) * distance, point.Z);
+                    }
+
+                    Vector3 goal = RegionLocation.ProjectToFloor(region, cell, point);
+                    if (TryRoamTo(avatar, goal, cell.Id))
+                        return true;
+                }
+
+                _unreachableCells.Add(cell.Id);
+            }
+
+            return false;
+        }
+
+        private bool TryRoamToRandomSpot(Avatar avatar)
+        {
             Vector3 origin = avatar.RegionLocation.Position;
             for (int i = 0; i < 8; i++)
             {
                 float angle = _game.Random.NextFloat() * MathF.PI * 2f;
-                float distance = 600f + _game.Random.NextFloat() * 900f;
+                float distance = 400f + _game.Random.NextFloat() * 800f;
                 Vector3 destination = new(origin.X + MathF.Cos(angle) * distance, origin.Y + MathF.Sin(angle) * distance, origin.Z);
 
-                LocomotionOptions options = new();
-                if (locomotor.PathTo(destination, ref options))
-                {
-                    _nextRoamTime = now + RoamInterval;
-                    return;
-                }
+                if (TryRoamTo(avatar, RegionLocation.ProjectToFloor(avatar.Region, destination), 0))
+                    return true;
             }
+
+            return false;
         }
+
+        #endregion
 
         private void OnKill()
         {
