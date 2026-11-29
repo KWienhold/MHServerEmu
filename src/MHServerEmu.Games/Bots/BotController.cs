@@ -1226,6 +1226,9 @@ namespace MHServerEmu.Games.Bots
         private readonly HashSet<long> _visitedObjectiveSpots = new();
         private readonly Dictionary<long, int> _objectiveSpotFailures = new();
         private const float ObjectiveSpotVisitDistance = 700f;
+        private static readonly TimeSpan ObjectivePathRetryTime = TimeSpan.FromSeconds(30);
+        private readonly Dictionary<long, TimeSpan> _objectiveSpotRetryTimes = new();
+        private readonly Dictionary<ulong, TimeSpan> _objectiveEnemyRetryTimes = new();
 
         /// <summary>
         /// Explores the region when no enemy is close: walks towards enemies further away, then towards the region's objective
@@ -1252,6 +1255,8 @@ namespace MHServerEmu.Games.Bots
                 _objectiveRoamFailures.Clear();
                 _visitedObjectiveSpots.Clear();
                 _objectiveSpotFailures.Clear();
+                _objectiveSpotRetryTimes.Clear();
+                _objectiveEnemyRetryTimes.Clear();
                 _roamGoal = Vector3.Zero;
             }
 
@@ -1447,7 +1452,7 @@ namespace MHServerEmu.Games.Bots
                     continue;
 
                 long key = GetSpotKey(reservation);
-                parts.Add($"{reservation.MissionRef.GetNameFormatted()} at {reservation.MarkerPos.ToStringNames()} visited={_visitedObjectiveSpots.Contains(key)} failures={_objectiveSpotFailures.GetValueOrDefault(key)}");
+                parts.Add($"{reservation.MissionRef.GetNameFormatted()} at {reservation.MarkerPos.ToStringNames()} visited={_visitedObjectiveSpots.Contains(key)} failures={_objectiveSpotFailures.GetValueOrDefault(key)} retry={_game.CurrentTime < _objectiveSpotRetryTimes.GetValueOrDefault(key)}");
             }
 
             foreach (WorldEntity worldEntity in avatar.Region.Entities)
@@ -1487,6 +1492,9 @@ namespace MHServerEmu.Games.Bots
                 if (_objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) >= MaxObjectiveRoamFailures)
                     continue;
 
+                if (_game.CurrentTime < _objectiveSpotRetryTimes.GetValueOrDefault(GetSpotKey(reservation)))
+                    continue;
+
                 spots.Add((Vector3.Distance2D(position, reservation.MarkerPos), reservation));
             }
 
@@ -1499,7 +1507,8 @@ namespace MHServerEmu.Games.Bots
                     return true;
                 }
 
-                _objectiveSpotFailures[GetSpotKey(spot.Reservation)] = MaxObjectiveRoamFailures;
+                // No path right now (often only for a while, from where the bot stands): try again later
+                _objectiveSpotRetryTimes[GetSpotKey(spot.Reservation)] = _game.CurrentTime + ObjectivePathRetryTime;
             }
 
             return false;
@@ -1521,6 +1530,9 @@ namespace MHServerEmu.Games.Bots
                 if (_objectiveRoamFailures.GetValueOrDefault(agent.Id) >= MaxObjectiveRoamFailures)
                     continue;
 
+                if (_game.CurrentTime < _objectiveEnemyRetryTimes.GetValueOrDefault(agent.Id))
+                    continue;
+
                 objectives.Add((Vector3.Distance2D(position, agent.RegionLocation.Position), agent));
             }
 
@@ -1533,7 +1545,7 @@ namespace MHServerEmu.Games.Bots
                     return true;
                 }
 
-                _objectiveRoamFailures[objective.Agent.Id] = MaxObjectiveRoamFailures;
+                _objectiveEnemyRetryTimes[objective.Agent.Id] = _game.CurrentTime + ObjectivePathRetryTime;
             }
 
             return false;
