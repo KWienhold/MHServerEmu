@@ -736,7 +736,7 @@ namespace MHServerEmu.Games.Bots
             if (avatar.IsExecutingPower)
                 return;
 
-            // Powers do not go through walls: without a line of sight only self and area-around-the-bot powers make sense
+            // Powers do not go through walls: without a line of sight the bot only moves
             bool lineOfSight = avatar.LineOfSightTo(target);
             Power power = ChoosePower(avatar, target, primaryPower, lineOfSight);
 
@@ -823,7 +823,8 @@ namespace MHServerEmu.Games.Bots
                 if (power == null || IsUsableByBot(power) == false)
                     continue;
 
-                if (lineOfSight == false && power.GetTargetingShape() != TargetingShapeType.Self && power.IsOwnerCenteredAOE() == false)
+                // Out of sight nothing is used, not even area powers around the bot: they would hit a wall and look like attacking thin air
+                if (lineOfSight == false)
                     continue;
 
                 float score = ScorePower(power, targetDistance, primaryRange, nearbyEnemies, isBossTarget);
@@ -1200,6 +1201,7 @@ namespace MHServerEmu.Games.Bots
         #region Exploring
 
         private const float DistantEnemySearchRadius = 6000f;
+        private const float PreferredEnemyDistance = 2000f;     // Enemies further away only draw the bot into unexplored parts
         private const float RoamProgressDistance = 60f;
         private static readonly TimeSpan RoamStuckTime = TimeSpan.FromSeconds(2.5);
         private const int MaxCellCandidates = 6;
@@ -1287,8 +1289,8 @@ namespace MHServerEmu.Games.Bots
 
             // After getting blocked, first step aside in some other direction
             bool found = _roamFailures > 0
-                ? TryRoamToRandomSpot(avatar) || TryRoamToDistantEnemy(avatar) || TryRoamToNextCell(avatar, region)
-                : TryRoamToDistantEnemy(avatar) || TryRoamToNextCell(avatar, region) || TryRoamToRandomSpot(avatar);
+                ? TryRoamToRandomSpot(avatar) || TryRoamToDistantEnemy(avatar, true) || TryRoamToNextCell(avatar, region)
+                : TryRoamToDistantEnemy(avatar, true) || TryRoamToNextCell(avatar, region) || TryRoamToDistantEnemy(avatar, false) || TryRoamToRandomSpot(avatar);
 
             if (found)
             {
@@ -1359,7 +1361,11 @@ namespace MHServerEmu.Games.Bots
             return true;
         }
 
-        private bool TryRoamToDistantEnemy(Avatar avatar)
+        /// <summary>
+        /// Walks towards an enemy further away. With <paramref name="preferredOnly"/>, only enemies close by or in parts of the
+        /// region the bot has not explored yet count, so it does not keep running back to areas it has already cleared.
+        /// </summary>
+        private bool TryRoamToDistantEnemy(Avatar avatar, bool preferredOnly)
         {
             Region region = avatar.Region;
             Vector3 position = avatar.RegionLocation.Position;
@@ -1368,8 +1374,18 @@ namespace MHServerEmu.Games.Bots
             List<(float Distance, Agent Agent)> enemies = new();
             foreach (WorldEntity worldEntity in region.IterateEntitiesInVolume(new Sphere(position, DistantEnemySearchRadius), new()))
             {
-                if (worldEntity is Agent agent && IsValidTarget(avatar, position, float.MaxValue, agent))
-                    enemies.Add((Vector3.Distance2D(position, agent.RegionLocation.Position), agent));
+                if (worldEntity is not Agent agent || IsValidTarget(avatar, position, float.MaxValue, agent) == false)
+                    continue;
+
+                float distance = Vector3.Distance2D(position, agent.RegionLocation.Position);
+                if (preferredOnly && distance > PreferredEnemyDistance)
+                {
+                    Cell enemyCell = agent.Cell;
+                    if (enemyCell == null || _visitedCells.Contains(enemyCell.Id))
+                        continue;
+                }
+
+                enemies.Add((distance, agent));
             }
 
             foreach (var enemy in enemies.OrderBy(enemy => enemy.Distance).Take(4))
