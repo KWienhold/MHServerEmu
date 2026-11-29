@@ -321,7 +321,7 @@ namespace MHServerEmu.Games.Bots
             Agent target = _game.EntityManager.GetEntity<Agent>(_targetId);
             Logger.Trace($"Status [{this}]: pos={avatar.RegionLocation.Position.ToStringNames()} health={(long)avatar.Properties[PropertyEnum.Health]}/{(long)avatar.Properties[PropertyEnum.HealthMax]} " +
                 $"level={avatar.CharacterLevel} leaderDistance={_lastLeaderDistance:0} xp={(long)avatar.Properties[PropertyEnum.ExperiencePoints]} moving={avatar.Locomotor?.IsMoving} " +
-                $"target={target?.PrototypeName ?? "none"} activePower={avatar.ActivePowerRef.GetNameFormatted()} ignored={_ignoredTargets.Count} powersUsed={_powersUsed} kills={_kills} heals={_heals} retreats={_retreats} " +
+                $"target={target?.PrototypeName ?? "none"}{(target != null ? $" ({(long)target.Properties[PropertyEnum.Health]}/{(long)target.Properties[PropertyEnum.HealthMax]} at {Vector3.Distance2D(avatar.RegionLocation.Position, target.RegionLocation.Position):0}, sight={avatar.LineOfSightTo(target)})" : string.Empty)} activePower={avatar.ActivePowerRef.GetNameFormatted()} ignored={_ignoredTargets.Count} powersUsed={_powersUsed} kills={_kills} heals={_heals} retreats={_retreats} " +
                 $"powers=[{string.Join(", ", _powerUseCounts.OrderByDescending(kvp => kvp.Value).Select(kvp => $"{kvp.Key}:{kvp.Value}"))}]");
         }
 
