@@ -1436,6 +1436,30 @@ namespace MHServerEmu.Games.Bots
         }
 
         /// <summary>
+        /// Objective spots and their state, for the log.
+        /// </summary>
+        internal string DescribeObjectives(Avatar avatar)
+        {
+            List<string> parts = new();
+            foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(avatar.RegionLocation.Position, 100000f)))
+            {
+                if (IsObjectiveSpot(reservation) == false)
+                    continue;
+
+                long key = GetSpotKey(reservation);
+                parts.Add($"{reservation.MissionRef.GetNameFormatted()} at {reservation.MarkerPos.ToStringNames()} visited={_visitedObjectiveSpots.Contains(key)} failures={_objectiveSpotFailures.GetValueOrDefault(key)}");
+            }
+
+            foreach (WorldEntity worldEntity in avatar.Region.Entities)
+            {
+                if (worldEntity is Agent agent && agent.GetRankPrototype()?.IsRankBossOrMiniBoss == true)
+                    parts.Add($"{agent.PrototypeName} alive={agent.IsAliveInWorld} dormant={agent.IsDormant} hostile={avatar.IsHostileTo(agent)} targetable={agent.IsTargetable(avatar)}");
+            }
+
+            return string.Join("; ", parts);
+        }
+
+        /// <summary>
         /// Objective spots the bot has not been close to yet (and can still try to reach).
         /// </summary>
         internal bool HasUnvisitedObjectiveSpots(Avatar avatar)
@@ -1471,6 +1495,7 @@ namespace MHServerEmu.Games.Bots
                 if (TryRoamTo(avatar, spot.Reservation.MarkerPos, 0))
                 {
                     _roamObjectiveSpotId = GetSpotKey(spot.Reservation);
+                    Logger.Trace($"TryRoamToObjectiveSpot(): Bot [{this}] heads to {spot.Reservation.MarkerRef.GetNameFormatted()} ({spot.Reservation.MissionRef.GetNameFormatted()}) at {spot.Reservation.MarkerPos.ToStringNames()}, {spot.Distance:0} away");
                     return true;
                 }
 
@@ -1504,6 +1529,7 @@ namespace MHServerEmu.Games.Bots
                 if (TryRoamTo(avatar, objective.Agent.RegionLocation.Position, 0))
                 {
                     _roamObjectiveId = objective.Agent.Id;
+                    Logger.Trace($"TryRoamToObjectiveEnemy(): Bot [{this}] heads to {objective.Agent.PrototypeName} (dormant={objective.Agent.IsDormant}), {objective.Distance:0} away");
                     return true;
                 }
 
