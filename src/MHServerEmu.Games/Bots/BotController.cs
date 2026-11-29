@@ -35,7 +35,7 @@ namespace MHServerEmu.Games.Bots
         private const float FollowStopDistance = 160f;      // Range kept from the leader while following
         private const float TeleportDistance = 1200f;       // Teleport to the leader beyond this distance
         private const float LeaderLeashRadius = 800f;       // Bots fight enemies within this distance of their leader
-        private const float FreeBotSearchRadius = 2500f;    // Free bots look for enemies this far away
+        private const float FreeBotSearchRadius = 1200f;    // Free bots fight enemies this close, further ones are found by exploring
 
         private const float StuckDistance = 450f;           // A bot this far from its leader...
         private const float StuckMoveTolerance = 60f;       // ...that has not moved or come closer by this much...
@@ -95,6 +95,7 @@ namespace MHServerEmu.Games.Bots
         private static readonly TimeSpan IgnoredTargetDuration = TimeSpan.FromSeconds(20);
         private readonly Dictionary<ulong, TimeSpan> _ignoredTargets = new();
         private TimeSpan _targetProgressTime;
+        private bool _targetReachableOnFoot;
         private long _targetHealth;
         private float _targetDistance;
         private static readonly TimeSpan BossGiveUpTime = TimeSpan.FromSeconds(20);
@@ -654,10 +655,41 @@ namespace MHServerEmu.Games.Bots
             }
         }
 
+        /// <summary>
+        /// Returns true if the bot can walk up to the target, or hit it from where it stands with its basic power.
+        /// </summary>
+        private bool IsTargetReachable(Avatar avatar, Agent target, out bool reachableOnFoot)
+        {
+            reachableOnFoot = false;
+
+            Locomotor locomotor = avatar.Locomotor;
+            if (locomotor == null)
+                return true;
+
+            reachableOnFoot = locomotor.GeneratePath(_probePath, target.RegionLocation.Position, PathGenerationFlags.Default, 0f, target) == NaviPathResult.Success;
+            if (reachableOnFoot)
+                return true;
+
+            // Ranged heroes can still shoot at a target on a ledge that is within range
+            Power primaryPower = avatar.GetPowerInSlot(AbilitySlot.PrimaryAction);
+            if (primaryPower == null)
+                return false;
+
+            return primaryPower.IsInRange(target, RangeCheckType.Activation);
+        }
+
         private void Attack(Avatar avatar, Agent target, TimeSpan now)
         {
             if (target.Id != _targetId)
             {
+                // Targets the bot can neither walk to nor hit from where it stands (on a ledge, behind a fence) are left alone for a while
+                if (IsTargetReachable(avatar, target, out _targetReachableOnFoot) == false)
+                {
+                    _ignoredTargets[target.Id] = now + IgnoredTargetDuration;
+                    _targetId = Entity.InvalidId;
+                    return;
+                }
+
                 _targetId = target.Id;
                 _targetProgressTime = now;
                 _targetHealth = (long)target.Properties[PropertyEnum.Health];
@@ -830,6 +862,10 @@ namespace MHServerEmu.Games.Bots
                 score = 60f;    // Auras and stances are switched on once and stay on
             else if (power.IsMovementPower())
             {
+                // Leaping at a target there is no path to fails, so only use them on targets the bot can walk to
+                if (_targetReachableOnFoot == false)
+                    return float.MinValue;
+
                 // Leaps and dashes into the enemies: melee heroes use them freely,
                 // ranged heroes only to close in on targets beyond their basic power's range
                 if (primaryRange >= RangedHeroMinRange && targetDistance <= primaryRange)
@@ -1161,8 +1197,9 @@ namespace MHServerEmu.Games.Bots
 
         private readonly GeneratedPath _probePath = new();
         private int _roamFailures;
+        private TimeSpan _lastRoamTime;
         private Vector3 _roamFailurePosition;
-        private const int MaxRoamFailures = 4;
+        private const int MaxRoamFailures = 3;
         private readonly HashSet<uint> _visitedCells = new();
         private readonly HashSet<uint> _unreachableCells = new();
         private ulong _roamRegionId;
@@ -1199,6 +1236,14 @@ namespace MHServerEmu.Games.Bots
             Cell currentCell = avatar.Cell;
             if (currentCell != null)
                 _visitedCells.Add(currentCell.Id);
+
+            // Fighting, picking up loot or healing in between stops the locomotor: that goal is stale, not blocked
+            if (now - _lastRoamTime > ThinkInterval * 2)
+            {
+                _roamGoal = Vector3.Zero;
+                _roamGoalCellId = 0;
+            }
+            _lastRoamTime = now;
 
             float goalDistance = _roamGoal != Vector3.Zero ? Vector3.Distance2D(position, _roamGoal) : 0f;
 
@@ -1249,7 +1294,7 @@ namespace MHServerEmu.Games.Bots
         private void OnRoamBlocked(Avatar avatar, string reason)
         {
             Vector3 position = avatar.RegionLocation.Position;
-            Logger.Trace($"OnRoamBlocked(): Bot [{this}] is blocked on the way to {_roamGoal.ToStringNames()} ({reason})");
+            Logger.Trace($"OnRoamBlocked(): Bot [{this}] is blocked on the way to {_roamGoal.ToStringNames()} ({reason}) at {position.ToStringNames()} after {(_game.CurrentTime - _roamProgressTime).TotalSeconds:0.0}s, moved {Vector3.Distance2D(position, _roamProgressPosition):0}");
 
             if (_roamGoalCellId != 0)
                 _unreachableCells.Add(_roamGoalCellId);
@@ -1257,7 +1302,7 @@ namespace MHServerEmu.Games.Bots
             if (avatar.Locomotor.IsEnabled)
                 avatar.Locomotor.Stop();
 
-            if (_roamFailures == 0 || Vector3.Distance2D(position, _roamFailurePosition) > 80f)
+            if (_roamFailures == 0 || Vector3.Distance2D(position, _roamFailurePosition) > 150f)
             {
                 _roamFailures = 1;
                 _roamFailurePosition = position;
