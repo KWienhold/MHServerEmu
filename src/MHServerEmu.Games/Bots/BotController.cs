@@ -12,6 +12,7 @@ using MHServerEmu.Games.GameData;
 using MHServerEmu.Games.GameData.Prototypes;
 using MHServerEmu.Games.Navi;
 using MHServerEmu.Games.Network;
+using MHServerEmu.Games.Populations;
 using MHServerEmu.Games.Powers;
 using MHServerEmu.Games.Properties;
 using MHServerEmu.Games.Regions;
@@ -1221,6 +1222,10 @@ namespace MHServerEmu.Games.Bots
         private ulong _roamObjectiveId;
         private readonly Dictionary<ulong, int> _objectiveRoamFailures = new();
         private const int MaxObjectiveRoamFailures = 3;
+        private long _roamObjectiveSpotId;
+        private readonly HashSet<long> _visitedObjectiveSpots = new();
+        private readonly Dictionary<long, int> _objectiveSpotFailures = new();
+        private const float ObjectiveSpotVisitDistance = 700f;
 
         /// <summary>
         /// Explores the region when no enemy is close: walks towards enemies further away, then towards the region's objective
@@ -1245,14 +1250,17 @@ namespace MHServerEmu.Games.Bots
                 _visitedCells.Clear();
                 _unreachableCells.Clear();
                 _objectiveRoamFailures.Clear();
+                _visitedObjectiveSpots.Clear();
+                _objectiveSpotFailures.Clear();
                 _roamGoal = Vector3.Zero;
-                LogObjectiveEnemies(avatar);
             }
 
             Vector3 position = avatar.RegionLocation.Position;
             Cell currentCell = avatar.Cell;
             if (currentCell != null)
                 _visitedCells.Add(currentCell.Id);
+
+            MarkVisitedObjectiveSpots(avatar);
 
             // Fighting, picking up loot or healing in between stops the locomotor: that goal is stale, not blocked
             if (now - _lastRoamTime > ThinkInterval * 2)
@@ -1292,6 +1300,10 @@ namespace MHServerEmu.Games.Bots
                 // Arrived at an objective enemy that still cannot be fought (it stays dormant or untargetable): try others first
                 if (_roamObjectiveId != Entity.InvalidId)
                     _objectiveRoamFailures[_roamObjectiveId] = _objectiveRoamFailures.GetValueOrDefault(_roamObjectiveId) + 1;
+
+                // Arrived at an objective spot without getting close enough (it is on a ledge): it does not count as visited
+                if (_roamObjectiveSpotId != 0 && _visitedObjectiveSpots.Contains(_roamObjectiveSpotId) == false)
+                    _objectiveSpotFailures[_roamObjectiveSpotId] = _objectiveSpotFailures.GetValueOrDefault(_roamObjectiveSpotId) + 1;
             }
 
             _roamGoal = Vector3.Zero;
@@ -1300,7 +1312,7 @@ namespace MHServerEmu.Games.Bots
             // After getting blocked, first step aside in some other direction
             bool found = _roamFailures > 0
                 ? TryRoamToRandomSpot(avatar) || TryRoamToDistantEnemy(avatar, true) || TryRoamToNextCell(avatar, region)
-                : TryRoamToDistantEnemy(avatar, true) || TryRoamToObjectiveEnemy(avatar) || TryRoamToNextCell(avatar, region) || TryRoamToDistantEnemy(avatar, false) || TryRoamToRandomSpot(avatar);
+                : TryRoamToDistantEnemy(avatar, true) || TryRoamToObjectiveEnemy(avatar) || TryRoamToObjectiveSpot(avatar) || TryRoamToNextCell(avatar, region) || TryRoamToDistantEnemy(avatar, false) || TryRoamToRandomSpot(avatar);
 
             if (found)
             {
@@ -1322,6 +1334,9 @@ namespace MHServerEmu.Games.Bots
 
             if (_roamObjectiveId != Entity.InvalidId)
                 _objectiveRoamFailures[_roamObjectiveId] = _objectiveRoamFailures.GetValueOrDefault(_roamObjectiveId) + 1;
+
+            if (_roamObjectiveSpotId != 0)
+                _objectiveSpotFailures[_roamObjectiveSpotId] = _objectiveSpotFailures.GetValueOrDefault(_roamObjectiveSpotId) + 1;
 
             if (avatar.Locomotor.IsEnabled)
                 avatar.Locomotor.Stop();
@@ -1372,6 +1387,7 @@ namespace MHServerEmu.Games.Bots
             _roamGoal = goal;
             _roamGoalCellId = goalCellId;
             _roamObjectiveId = Entity.InvalidId;
+            _roamObjectiveSpotId = 0;
             return true;
         }
 
@@ -1391,6 +1407,77 @@ namespace MHServerEmu.Games.Bots
                 return true;
 
             return agent.GetRankPrototype()?.IsRankBossOrMiniBoss == true;
+        }
+
+        /// <summary>
+        /// Spawn spots of the region's mission encounters and bosses (what the map shows for objectives like terminal lieutenants).
+        /// Their enemies only spawn once a player comes close, so these spots have to be visited.
+        /// </summary>
+        private static bool IsObjectiveSpot(SpawnReservation reservation)
+        {
+            if (reservation.State == MarkerState.Free || reservation.MissionRef == PrototypeId.Invalid)
+                return false;
+
+            string markerName = reservation.MarkerRef.GetNameFormatted();
+            return markerName.StartsWith("EncounterOpenMission", StringComparison.Ordinal) || markerName.StartsWith("Boss", StringComparison.Ordinal);
+        }
+
+        // Reservation ids are only unique within their cell
+        private static long GetSpotKey(SpawnReservation reservation) => ((long)(reservation.Cell?.Id ?? 0) << 32) | (uint)reservation.Id;
+
+        private void MarkVisitedObjectiveSpots(Avatar avatar)
+        {
+            Vector3 position = avatar.RegionLocation.Position;
+            foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(position, ObjectiveSpotVisitDistance)))
+            {
+                if (IsObjectiveSpot(reservation) && Vector3.Distance2D(position, reservation.MarkerPos) <= ObjectiveSpotVisitDistance)
+                    _visitedObjectiveSpots.Add(GetSpotKey(reservation));
+            }
+        }
+
+        /// <summary>
+        /// Objective spots the bot has not been close to yet (and can still try to reach).
+        /// </summary>
+        internal bool HasUnvisitedObjectiveSpots(Avatar avatar)
+        {
+            foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(avatar.RegionLocation.Position, 100000f)))
+            {
+                if (IsObjectiveSpot(reservation) && _visitedObjectiveSpots.Contains(GetSpotKey(reservation)) == false
+                    && _objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) < MaxObjectiveRoamFailures)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool TryRoamToObjectiveSpot(Avatar avatar)
+        {
+            Vector3 position = avatar.RegionLocation.Position;
+
+            List<(float Distance, SpawnReservation Reservation)> spots = new();
+            foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(position, 100000f)))
+            {
+                if (IsObjectiveSpot(reservation) == false || _visitedObjectiveSpots.Contains(GetSpotKey(reservation)))
+                    continue;
+
+                if (_objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) >= MaxObjectiveRoamFailures)
+                    continue;
+
+                spots.Add((Vector3.Distance2D(position, reservation.MarkerPos), reservation));
+            }
+
+            foreach (var spot in spots.OrderBy(spot => spot.Distance).Take(3))
+            {
+                if (TryRoamTo(avatar, spot.Reservation.MarkerPos, 0))
+                {
+                    _roamObjectiveSpotId = GetSpotKey(spot.Reservation);
+                    return true;
+                }
+
+                _objectiveSpotFailures[GetSpotKey(spot.Reservation)] = MaxObjectiveRoamFailures;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1424,19 +1511,6 @@ namespace MHServerEmu.Games.Bots
             }
 
             return false;
-        }
-
-        private void LogObjectiveEnemies(Avatar avatar)
-        {
-            List<string> names = new();
-            foreach (WorldEntity worldEntity in avatar.Region.Entities)
-            {
-                if (worldEntity is Agent agent && IsObjectiveEnemy(avatar, agent))
-                    names.Add($"{agent.PrototypeName} ({agent.GetRankPrototype()?.Rank}, dormant={agent.IsDormant})");
-            }
-
-            if (names.Count > 0)
-                Logger.Trace($"Roam(): Bot [{this}] found {names.Count} objective enemies in {avatar.Region.PrototypeName}: {string.Join(", ", names)}");
         }
 
         /// <summary>
