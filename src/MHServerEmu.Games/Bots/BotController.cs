@@ -10,6 +10,7 @@ using MHServerEmu.Games.Entities.Avatars;
 using MHServerEmu.Games.Entities.Locomotion;
 using MHServerEmu.Games.GameData;
 using MHServerEmu.Games.GameData.Prototypes;
+using MHServerEmu.Games.Missions;
 using MHServerEmu.Games.Navi;
 using MHServerEmu.Games.Network;
 using MHServerEmu.Games.Populations;
@@ -1452,7 +1453,7 @@ namespace MHServerEmu.Games.Bots
                     continue;
 
                 long key = GetSpotKey(reservation);
-                parts.Add($"{reservation.MissionRef.GetNameFormatted()} at {reservation.MarkerPos.ToStringNames()} visited={_visitedObjectiveSpots.Contains(key)} failures={_objectiveSpotFailures.GetValueOrDefault(key)} retry={_game.CurrentTime < _objectiveSpotRetryTimes.GetValueOrDefault(key)}");
+                parts.Add($"{reservation.MissionRef.GetNameFormatted()} at {reservation.MarkerPos.ToStringNames()} visited={_visitedObjectiveSpots.Contains(key)} mission={GetSpotMissionState(avatar, reservation)} failures={_objectiveSpotFailures.GetValueOrDefault(key)} retry={_game.CurrentTime < _objectiveSpotRetryTimes.GetValueOrDefault(key)}");
             }
 
             foreach (WorldEntity worldEntity in avatar.Region.Entities)
@@ -1464,15 +1465,31 @@ namespace MHServerEmu.Games.Bots
             return string.Join("; ", parts);
         }
 
+        private static MissionState GetSpotMissionState(Avatar avatar, SpawnReservation reservation)
+        {
+            return avatar.Region.MissionManager?.FindMissionByDataRef(reservation.MissionRef)?.State ?? MissionState.Invalid;
+        }
+
         /// <summary>
-        /// Objective spots the bot has not been close to yet (and can still try to reach).
+        /// A spot still needs the bot while it has not been there, or while its mission is running: a boss like Kurse in terminals
+        /// only shows up at its already visited spot once the lieutenants are dead.
         /// </summary>
-        internal bool HasUnvisitedObjectiveSpots(Avatar avatar)
+        private bool IsObjectiveSpotPending(Avatar avatar, SpawnReservation reservation)
+        {
+            if (_objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) >= MaxObjectiveRoamFailures)
+                return false;
+
+            return _visitedObjectiveSpots.Contains(GetSpotKey(reservation)) == false || GetSpotMissionState(avatar, reservation) == MissionState.Active;
+        }
+
+        /// <summary>
+        /// Objective spots the bot still has to go to (and can still try to reach).
+        /// </summary>
+        internal bool HasPendingObjectiveSpots(Avatar avatar)
         {
             foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(avatar.RegionLocation.Position, 100000f)))
             {
-                if (IsObjectiveSpot(reservation) && _visitedObjectiveSpots.Contains(GetSpotKey(reservation)) == false
-                    && _objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) < MaxObjectiveRoamFailures)
+                if (IsObjectiveSpot(reservation) && IsObjectiveSpotPending(avatar, reservation))
                     return true;
             }
 
@@ -1486,16 +1503,18 @@ namespace MHServerEmu.Games.Bots
             List<(float Distance, SpawnReservation Reservation)> spots = new();
             foreach (SpawnReservation reservation in avatar.Region.SpawnMarkerRegistry.IterateReservationsInVolume(new Sphere(position, 100000f)))
             {
-                if (IsObjectiveSpot(reservation) == false || _visitedObjectiveSpots.Contains(GetSpotKey(reservation)))
-                    continue;
-
-                if (_objectiveSpotFailures.GetValueOrDefault(GetSpotKey(reservation)) >= MaxObjectiveRoamFailures)
+                if (IsObjectiveSpot(reservation) == false || IsObjectiveSpotPending(avatar, reservation) == false)
                     continue;
 
                 if (_game.CurrentTime < _objectiveSpotRetryTimes.GetValueOrDefault(GetSpotKey(reservation)))
                     continue;
 
-                spots.Add((Vector3.Distance2D(position, reservation.MarkerPos), reservation));
+                // At a running mission's spot already: wait there for what it spawns instead of walking to it again
+                float distance = Vector3.Distance2D(position, reservation.MarkerPos);
+                if (distance <= ObjectiveSpotVisitDistance)
+                    continue;
+
+                spots.Add((distance, reservation));
             }
 
             foreach (var spot in spots.OrderBy(spot => spot.Distance).Take(3))
