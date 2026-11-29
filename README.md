@@ -2,6 +2,8 @@
 
 MHServerEmu is a server emulator for Marvel Heroes.
 
+> **This fork adds AI-controlled bot players**: party bots that follow you and fight with you, town bots that make hubs feel alive and zone bots that fight in public zones. See [Bots](./docs/ServerEmu/Bots.md) for features, commands and settings.
+
 The following versions of the game client are supported:
 
 - **1.52.0.1700** - Full Support
