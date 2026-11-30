@@ -359,7 +359,13 @@ namespace MHServerEmu.Games.GameData.Prototypes
 
         public RegionDifficultySettingsPrototype GetDifficultySettings()
         {
-            if (DifficultySettings != null)
+            // Most red terminals (e.g. DailyRAsgardINSTRegionBand) define their own settings without a tuning table.
+            // Without one, kills give no experience and loot rolls fail, so fall back to the default settings.
+#if GAME_VERSION_1_52 || GAME_VERSION_1_53
+            if (DifficultySettings != null && DifficultySettings.TuningTable != PrototypeId.Invalid)
+#else
+            if (DifficultySettings != null && DifficultySettings.DifficultyTable != PrototypeId.Invalid)
+#endif
                 return DifficultySettings;
 
             DifficultyGlobalsPrototype difficultyGlobals = GameDatabase.DifficultyGlobalsPrototype;
