@@ -91,6 +91,9 @@ namespace MHServerEmu
 
             Logger.Info("MHServerEmu starting...");
 
+            if (MHServerEmu.Core.System.Time.Clock.TimeScale != 1.0)
+                Logger.Warn($"Time runs {MHServerEmu.Core.System.Time.Clock.TimeScale:0.#}x faster than real time (MHSERVEREMU_TIME_SCALE), for headless tests only");
+
             // Make sure the MetricsManager is instantiated before we do anything else.
             MetricsManager.Instance.Initialize();
 

@@ -22,16 +22,35 @@ namespace MHServerEmu.Core.System.Time
         private static readonly DateTime _utcBase;
         private static readonly Stopwatch _utcStopwatch;
 
+        // Headless tests (tools/Run-ConsoleTest.ps1 -TimeScale) let time pass faster: the environment variable
+        // MHSERVEREMU_TIME_SCALE (1 to 10) scales all server time. Never use it with real clients connected.
+        private static readonly double _timeScale;
+
+        /// <summary>
+        /// How much faster than real time the server runs (1 unless set for headless tests).
+        /// </summary>
+        public static double TimeScale { get => _timeScale; }
+
         static Clock()
         {
             _utcBase = DateTime.UtcNow;
             _utcStopwatch = Stopwatch.StartNew();
+
+            _timeScale = 1.0;
+            if (double.TryParse(Environment.GetEnvironmentVariable("MHSERVEREMU_TIME_SCALE"), global::System.Globalization.NumberStyles.Float,
+                global::System.Globalization.CultureInfo.InvariantCulture, out double timeScale))
+                _timeScale = Math.Clamp(timeScale, 1.0, 10.0);
+        }
+
+        private static TimeSpan Elapsed
+        {
+            get => _timeScale == 1.0 ? _utcStopwatch.Elapsed : TimeSpan.FromTicks((long)(_utcStopwatch.Elapsed.Ticks * _timeScale));
         }
 
         /// <summary>
         /// Returns a <see cref="DateTime"/> representing the current precise date and time, expressed as the Coordinated Universal Time (UTC).
         /// </summary>
-        public static DateTime UtcNowPrecise { get => _utcBase.Add(_utcStopwatch.Elapsed); }
+        public static DateTime UtcNowPrecise { get => _utcBase.Add(Elapsed); }
 
         /// <summary>
         /// Returns a Timestamp representing the current precise date and time, expressed as the Coordinated Universal Time (UTC).
@@ -51,7 +70,7 @@ namespace MHServerEmu.Core.System.Time
         /// <summary>
         /// Returns a <see cref="TimeSpan"/> representing the amount of time since <see cref="Clock"/> was initialized.
         /// </summary>
-        public static TimeSpan ElapsedTime { get => _utcStopwatch.Elapsed; }
+        public static TimeSpan ElapsedTime { get => Elapsed; }
 
         /// <summary>
         /// Returns the number of steps in a <see cref="TimeSpan"/> given the provided step size.
