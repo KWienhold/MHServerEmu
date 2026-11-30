@@ -96,6 +96,8 @@ Changes to existing server code are small: hooks in `Game`, `PlayerConnectionMan
 .\tools\Run-ConsoleTest.ps1 -ServerDir <dir with MHServerEmu.exe> -Steps @("wait 35", "!bot spawn Wolverine NPEAvengersTowerHubWPtarget 60", "wait 15", "!bot testplayer BotWolverine on", "wait 30", "!bot list")
 ```
 
+`-TimeScale 10` (1 to 10) lets server time run that much faster, so `wait 60` covers 10 game minutes; the server start does not get faster. It sets the environment variable `MHSERVEREMU_TIME_SCALE`, which must never be used with real clients connected.
+
 `!bot testplayer` lets a bot count as a real player, so hub and zone population and remembered parties can be tested without a game client. `!bot chattest` delivers a chat message to the bots as if a player wrote it.
 
 ## Limitations
